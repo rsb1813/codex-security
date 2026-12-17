@@ -1492,6 +1492,11 @@ reviewer uses the selected scope and exclusions without plugins, apps, web
 search or workbench access. All phases share `--max-cost`. The
 [investigation allowance](#set-investigation-time) starts after setup.
 
+With at least one resolved dependency and two active results, the CLI saves
+both reviews, then runs one fresh [chain reviewer](lead-scans.md#check-for-chains).
+This adds a model session even with a worker limit of `1`. It runs alone
+and shares the scan's remaining time and cost allowances.
+
 #### Trace findings to their source
 
 The [combined report](lead-scans.md#read-the-combined-report) shows whether

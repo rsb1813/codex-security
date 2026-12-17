@@ -39,7 +39,16 @@ cs scan . --leads ../results.sarif --scan-prompt-file ../instructions.md
 ## Check for chains
 
 The reviewer checks whether one issue supplies a missing prerequisite for
-another. You can also ask Codex to check a list of existing findings directly.
+another. With `--include-dependencies`, the CLI also asks a fresh reviewer
+to look for chains once both reviews finish. This requires at least two
+active results, including a dependency match with readable source.
+
+That reviewer gets the original leads and a short list of findings. It
+checks what each step enables, which conditions must hold, and how fixing
+each issue would break the attack. If the review is interrupted, the earlier
+findings stay saved and the report marks lead review incomplete.
+
+You can also ask Codex to check existing findings directly.
 
 > Use $chain-findings with ../findings.json and this checkout. Show how each
 > step enables the next and which fixes would break the path.

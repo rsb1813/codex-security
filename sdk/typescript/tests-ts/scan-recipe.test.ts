@@ -617,6 +617,128 @@ test("SARIF alone runs one reviewer, saves only cited findings and charges one s
   ]);
 });
 
+test("a fresh reviewer links a dependency to a supplied lead without replacing earlier findings", async () => {
+  const { root, repository, home, scanDir, environment } = await directories();
+  const workbench = workbenchCommand(environment);
+  const file = join(root, "alerts.sarif");
+  await writeFile(file, mixedSarif().document);
+  const ordinary = await exampleLeadFinding();
+  const evidence = ordinary.codeEvidence[0]!;
+  const caller = { path: "import.py", startLine: 1 };
+  initGitFixture(repository, {
+    ...codecFiles,
+    [evidence.path]: "\n".repeat(40) + evidence.code + "\n".repeat(4),
+    [caller.path]: "codec.extract(entry)",
+    [codecSource]: evidence.code,
+  });
+  const finding = {
+    ...ordinary,
+    title: "Import overwrites a template",
+    locations: [caller],
+    codeEvidence: [
+      { ...evidence, ...caller, id: "caller", code: "codec.extract(entry)" },
+      { ...evidence, path: codecSource, startLine: 1 },
+    ],
+  };
+  const lead = { report: "report-2.sarif", run: 0, result: 0, ruleId: cve };
+  const next = {
+    report: "report.sarif",
+    run: 0,
+    result: 0,
+    ruleId: "example.synthetic-rule",
+  };
+  const chainDescription =
+    "The import overwrites the template that the renderer executes.";
+
+  async function finishStandard(scanId: string) {
+    const draftPath = join(scanDir, "drafts", scanId + ".json");
+    const standard = { ...ordinary, provenance: { source: "local_plugin" } };
+    await mkdir(dirname(draftPath), { recursive: true });
+    await writeJson(draftPath, {
+      manifest: { scan: { complete: true } },
+      findings: { findings: [standard] },
+      reviewState: { surfaces: [], explicitExclusions: [], deferred: [] },
+    });
+    await workbench(workbenchArgs("write-scan-draft", { scanId, draftPath }));
+  }
+
+  const runtime = preparedRuntime(home);
+  runtime.plugin.version = (await pluginMetadata(PLUGIN_ROOT)).version;
+  await using client = TestClient.withDependencies({
+    environment,
+    prepareRuntime: async () => runtime,
+    runWorkbench: (_, args, input) => workbench(args, input),
+    requestLeadData: async () => osvArchive(codecAdvisory),
+    createCodex: ({ env, configOverrides }) => {
+      const call = toolServer(configOverrides!);
+      const index = env!["CODEX_SECURITY_LEAD_INDEX"];
+      if (!call)
+        return codexWithStream(async () => {
+          expect(index).toBeUndefined();
+          await finishStandard(env!["CODEX_SECURITY_SCAN_ID"]!);
+          return { events: completedEvents("standard") };
+        });
+      if (!index)
+        return codexWithStream(async () => {
+          const work = env!["CODEX_SECURITY_SCAN_DIR"]!;
+          await prepareDependencies(
+            call,
+            work,
+            join(repository, codecSource),
+            "",
+          );
+          return { events: completedEvents("inventory") };
+        });
+
+      const submit = (extra = {}) =>
+        call("submit_lead_findings", {
+          findings: [{ ...lead, finding, ...extra }],
+        });
+      return {
+        resumeThread: (id) => ({
+          id,
+          async runStreamed() {
+            expect(id).toBe("inventory");
+            await submit();
+            return { events: completedEvents(id) };
+          },
+        }),
+        ...codexWithStream(async () => {
+          expect(configOverrides).toContain(
+            "features.multi_agent_v2.max_concurrent_threads_per_session=1",
+          );
+          const prior = await readJson(join(index, "prior-findings.json"));
+          expect(prior).toMatchObject([
+            { title: ordinary["title"] },
+            { title: finding.title },
+          ]);
+          await expect(submit()).rejects.toThrow("two distinct results");
+          await submit({ chain: [next], chainDescription });
+          return { events: completedEvents("chain") };
+        }),
+      };
+    },
+  });
+  const result = await client.run(repository, {
+    outputDir: scanDir,
+    leadSources: ["dependencies", file],
+    leadWorkers: 2,
+  });
+  expect(result.manifest.scan["extensions"]).toMatchObject({
+    leadReview: { status: "completed" },
+  });
+  expect(result.findings.findings).toMatchObject([
+    { title: ordinary["title"] },
+    {
+      title: finding.title,
+      provenance: {
+        lead: { ruleId: cve },
+        corroboratingLeads: [{ chain: [next], chainDescription }],
+      },
+    },
+  ]);
+});
+
 test("a failed inventory stream retains completed usage without a local rollout", async () => {
   const { repository, attempt } = await campaign("standard", false, async () =>
     osvArchive(codecAdvisory),

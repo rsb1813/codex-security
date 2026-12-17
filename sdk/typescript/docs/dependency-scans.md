@@ -13,6 +13,10 @@ Each match with readable source becomes a [lead](lead-scans.md). An extra
 reviewer traces calls from your application to the affected code and adds
 findings to your Standard scan report.
 
+With two or more usable leads, the CLI saves both reviews and starts one
+fresh reviewer to check for [attack chains](lead-scans.md#check-for-chains).
+This adds model time and cost. It uses the same scan limits.
+
 ## Export matches for review
 
 To see which advisories match without calling a model, export them as SARIF.
