@@ -189,6 +189,58 @@ describe("Basalt Responses request optimizer", () => {
     ]);
   });
 
+  test("enables Basalt tool grammar on forwarded function tools", () => {
+    const input: JsonObject = {
+      ...request,
+      tools: [
+        {
+          type: "function",
+          name: "exec_command",
+          description: "Run",
+          parameters: { type: "object" },
+        },
+        {
+          type: "namespace",
+          name: "mcp__codex_security",
+          tools: [
+            {
+              type: "function",
+              name: "record_codex_security_scan_draft",
+              description: "Draft",
+              parameters: { type: "object" },
+            },
+          ],
+        },
+        { type: "custom", name: "freeform", description: "Free" },
+      ],
+    };
+    const optimized = optimizeBasaltResponsesRequest(input);
+    expect(optimized["tools"]).toEqual([
+      {
+        type: "function",
+        name: "exec_command",
+        description: "Run",
+        parameters: { type: "object" },
+        strict: true,
+      },
+      {
+        type: "namespace",
+        name: "mcp__codex_security",
+        tools: [
+          {
+            type: "function",
+            name: "record_codex_security_scan_draft",
+            description: "Draft",
+            parameters: { type: "object" },
+            strict: true,
+          },
+        ],
+      },
+      { type: "custom", name: "freeform", description: "Free" },
+    ]);
+    expect((input["tools"] as JsonObject[])[0]?.["strict"]).toBeUndefined();
+  });
+
   test("maps every effort tier onto Basalt's supported tiers", () => {
     const efforts = [
       "none",

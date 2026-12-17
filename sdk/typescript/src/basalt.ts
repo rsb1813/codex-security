@@ -127,6 +127,18 @@ function reasoningText(item: Record<string, unknown>): string {
   return parts.join("\n");
 }
 
+/** @internal Enable Basalt's tool grammar so long DSML tool calls keep exact tags. */
+function strictBasaltTool(tool: JsonValue): JsonValue {
+  if (!isRecord(tool)) return tool;
+  if (tool["type"] === "function") {
+    return { ...tool, strict: true };
+  }
+  if (tool["type"] === "namespace" && Array.isArray(tool["tools"])) {
+    return { ...tool, tools: tool["tools"].map(strictBasaltTool) };
+  }
+  return tool;
+}
+
 /** @internal Strip fields Basalt ignores and remove duplicated reasoning replay. */
 export function optimizeBasaltResponsesRequest(input: JsonObject): JsonObject {
   const source = structuredClone(input);
@@ -181,16 +193,18 @@ export function optimizeBasaltResponsesRequest(input: JsonObject): JsonObject {
   }
 
   if (Array.isArray(request["tools"])) {
-    request["tools"] = request["tools"].filter((tool) => {
-      if (!isRecord(tool)) return true;
-      if (
-        tool["type"] === "web_search" ||
-        tool["type"] === "web_search_preview"
-      )
-        return false;
-      const name = tool["name"];
-      return typeof name !== "string" || !UNUSED_SCAN_TOOLS.has(name);
-    });
+    request["tools"] = request["tools"]
+      .filter((tool) => {
+        if (!isRecord(tool)) return true;
+        if (
+          tool["type"] === "web_search" ||
+          tool["type"] === "web_search_preview"
+        )
+          return false;
+        const name = tool["name"];
+        return typeof name !== "string" || !UNUSED_SCAN_TOOLS.has(name);
+      })
+      .map(strictBasaltTool);
   }
   return request;
 }
