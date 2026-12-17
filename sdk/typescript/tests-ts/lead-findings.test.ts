@@ -186,7 +186,7 @@ test("alert review appends distinct findings to Standard and seals both together
       ],
       compare,
     ),
-  ).toBe(true);
+  ).toBeTruthy();
   expect(compare).toHaveBeenCalledTimes(1);
   expect(await readReviewState(scanDir)).toEqual(review.reviewState);
   const sealed = await review.seal();
@@ -282,7 +282,7 @@ test("exact and reworded alerts retain their evidence and application ratings on
   };
   expect(
     await appendLeadFindings(review, [exact, repeated], async () => match()),
-  ).toBe(true);
+  ).toHaveLength(1);
   expect(await appendLeadFindings(review, [exact])).toBe(false);
   const sealed = await review.seal();
   expect(sealed.findings.findings).toMatchObject([

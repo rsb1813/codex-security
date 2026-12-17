@@ -287,7 +287,7 @@ export async function appendLeadFindings(
 
   let standardInScope = standard;
   if (
-    leads.length &&
+    (standard.length || leads.length) &&
     (scan.mode !== "repository" || scan.scope?.excludePaths?.length)
   ) {
     // Compare only in-scope findings. Keep the full Standard draft for
@@ -361,5 +361,6 @@ export async function appendLeadFindings(
     };
   }
   helper.parseCanonicalScanDraft({ scanId, ...draft });
-  return writeDraft(options, expectedDraftDigest, draft);
+  if (!(await writeDraft(options, expectedDraftDigest, draft))) return false;
+  return [...standardInScope, ...additions];
 }
